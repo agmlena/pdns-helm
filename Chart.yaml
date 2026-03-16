@@ -1,0 +1,18 @@
+apiVersion: v2
+name: powerdns
+description: A Helm chart for deploying PowerDNS Authoritative Server on Kubernetes
+type: application
+version: 2.0.0
+appVersion: "4.9.1"
+keywords:
+  - powerdns
+  - dns
+  - authoritative
+  - nameserver
+home: https://www.powerdns.com/
+sources:
+  - https://github.com/PowerDNS/pdns
+maintainers:
+  - name: PowerDNS Team
+icon: https://www.powerdns.com/img/powerdns-logo.svg
+kubeVersion: ">=1.24.0-0"

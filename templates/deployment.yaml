@@ -1,0 +1,250 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "powerdns.fullname" . }}
+  labels:
+    {{- include "powerdns.labels" . | nindent 4 }}
+  {{- with .Values.deploymentAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  {{- with .Values.updateStrategy }}
+  strategy:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "powerdns.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "powerdns.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with (include "powerdns.imagePullSecrets" .) }}
+      imagePullSecrets:
+        {{- . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "powerdns.serviceAccountName" . }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      containers:
+        - name: powerdns
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          image: {{ include "powerdns.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            # API Configuration
+            - name: PDNS_api
+              value: {{ .Values.powerdns.api.enabled | quote }}
+            - name: PDNS_api_key
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "powerdns.secretName" . }}
+                  key: {{ .Values.existingSecret.keys.apiKey }}
+            {{- if .Values.powerdns.webserver.enabled }}
+            # Webserver Configuration
+            - name: PDNS_webserver
+              value: "yes"
+            - name: PDNS_webserver_address
+              value: {{ .Values.powerdns.webserver.address | quote }}
+            - name: PDNS_webserver_port
+              value: {{ .Values.powerdns.webserver.port | quote }}
+            - name: PDNS_webserver_allow_from
+              value: {{ .Values.powerdns.webserver.allowFrom | quote }}
+            {{- if .Values.powerdns.webserver.password }}
+            - name: PDNS_webserver_password
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "powerdns.secretName" . }}
+                  key: {{ .Values.existingSecret.keys.webserverPassword }}
+            {{- end }}
+            {{- end }}
+            # Database Configuration
+            - name: PDNS_launch
+              value: {{ .Values.database.type | quote }}
+            {{- if eq .Values.database.type "postgresql" }}
+            - name: PDNS_gpgsql_host
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "powerdns.secretName" . }}
+                  key: {{ .Values.existingSecret.keys.dbHost }}
+            - name: PDNS_gpgsql_port
+              value: {{ include "powerdns.databasePort" . | quote }}
+            - name: PDNS_gpgsql_dbname
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "powerdns.secretName" . }}
+                  key: {{ .Values.existingSecret.keys.dbName }}
+            - name: PDNS_gpgsql_user
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "powerdns.secretName" . }}
+                  key: {{ .Values.existingSecret.keys.dbUser }}
+            - name: PDNS_gpgsql_password
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "powerdns.secretName" . }}
+                  key: {{ .Values.existingSecret.keys.dbPassword }}
+            {{- else if eq .Values.database.type "mysql" }}
+            - name: PDNS_gmysql_host
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "powerdns.secretName" . }}
+                  key: {{ .Values.existingSecret.keys.dbHost }}
+            - name: PDNS_gmysql_port
+              value: {{ include "powerdns.databasePort" . | quote }}
+            - name: PDNS_gmysql_dbname
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "powerdns.secretName" . }}
+                  key: {{ .Values.existingSecret.keys.dbName }}
+            - name: PDNS_gmysql_user
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "powerdns.secretName" . }}
+                  key: {{ .Values.existingSecret.keys.dbUser }}
+            - name: PDNS_gmysql_password
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "powerdns.secretName" . }}
+                  key: {{ .Values.existingSecret.keys.dbPassword }}
+            {{- end }}
+            # Master/Primary Configuration
+            - name: PDNS_master
+              value: {{ .Values.powerdns.master | quote }}
+            # DNS Update
+            - name: PDNS_dnsupdate
+              value: {{ .Values.powerdns.dnsupdate.enabled | quote }}
+            # SOA Configuration
+            - name: PDNS_default_ttl
+              value: {{ .Values.powerdns.soa.defaultTTL | quote }}
+            - name: PDNS_soa_minimum_ttl
+              value: {{ .Values.powerdns.soa.minimumTTL | quote }}
+            - name: PDNS_soa_refresh_default
+              value: {{ .Values.powerdns.soa.refreshDefault | quote }}
+            - name: PDNS_soa_retry_default
+              value: {{ .Values.powerdns.soa.retryDefault | quote }}
+            - name: PDNS_soa_expire_default
+              value: {{ .Values.powerdns.soa.expireDefault | quote }}
+            - name: PDNS_default_soa_name
+              value: {{ .Values.powerdns.soa.name | quote }}
+            - name: PDNS_default_soa_mail
+              value: {{ .Values.powerdns.soa.mail | quote }}
+            {{- range $key, $value := .Values.powerdns.extraConfig }}
+            - name: PDNS_{{ $key | replace "-" "_" }}
+              value: {{ $value | quote }}
+            {{- end }}
+          ports:
+            - name: dns-udp
+              containerPort: 53
+              protocol: UDP
+            - name: dns-tcp
+              containerPort: 53
+              protocol: TCP
+            - name: api
+              containerPort: {{ .Values.powerdns.api.port }}
+              protocol: TCP
+          {{- if .Values.livenessProbe.enabled }}
+          livenessProbe:
+            {{- if .Values.livenessProbe.httpGet }}
+            httpGet:
+              path: {{ .Values.livenessProbe.httpGet.path }}
+              port: {{ .Values.livenessProbe.httpGet.port }}
+              httpHeaders:
+                - name: X-API-Key
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "powerdns.secretName" . }}
+                      key: {{ .Values.existingSecret.keys.apiKey }}
+            {{- end }}
+            initialDelaySeconds: {{ .Values.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.livenessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.livenessProbe.timeoutSeconds }}
+            successThreshold: {{ .Values.livenessProbe.successThreshold }}
+            failureThreshold: {{ .Values.livenessProbe.failureThreshold }}
+          {{- end }}
+          {{- if .Values.readinessProbe.enabled }}
+          readinessProbe:
+            {{- if .Values.readinessProbe.httpGet }}
+            httpGet:
+              path: {{ .Values.readinessProbe.httpGet.path }}
+              port: {{ .Values.readinessProbe.httpGet.port }}
+              httpHeaders:
+                - name: X-API-Key
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "powerdns.secretName" . }}
+                      key: {{ .Values.existingSecret.keys.apiKey }}
+            {{- end }}
+            initialDelaySeconds: {{ .Values.readinessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.readinessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.readinessProbe.timeoutSeconds }}
+            successThreshold: {{ .Values.readinessProbe.successThreshold }}
+            failureThreshold: {{ .Values.readinessProbe.failureThreshold }}
+          {{- end }}
+          {{- if .Values.startupProbe.enabled }}
+          startupProbe:
+            {{- if .Values.startupProbe.httpGet }}
+            httpGet:
+              path: {{ .Values.startupProbe.httpGet.path }}
+              port: {{ .Values.startupProbe.httpGet.port }}
+              httpHeaders:
+                - name: X-API-Key
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "powerdns.secretName" . }}
+                      key: {{ .Values.existingSecret.keys.apiKey }}
+            {{- end }}
+            initialDelaySeconds: {{ .Values.startupProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.startupProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.startupProbe.timeoutSeconds }}
+            successThreshold: {{ .Values.startupProbe.successThreshold }}
+            failureThreshold: {{ .Values.startupProbe.failureThreshold }}
+          {{- end }}
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: config
+              mountPath: /etc/powerdns
+      volumes:
+        - name: tmp
+          {{- toYaml .Values.volumes.tmp | nindent 10 }}
+        - name: config
+          {{- toYaml .Values.volumes.config | nindent 10 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

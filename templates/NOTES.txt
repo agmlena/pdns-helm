@@ -1,0 +1,72 @@
+Thank you for installing {{ .Chart.Name }}!
+
+Your PowerDNS Authoritative Server has been deployed.
+
+1. Get the application URL by running these commands:
+{{- if .Values.ingress.enabled }}
+{{- range $host := .Values.ingress.hosts }}
+  {{- range .paths }}
+  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ $host.host }}{{ .path }}
+  {{- end }}
+{{- end }}
+{{- else if contains "NodePort" .Values.service.type }}
+  export NODE_PORT=$(kubectl get --namespace {{ .Release.Namespace }} -o jsonpath="{.spec.ports[0].nodePort}" services {{ include "powerdns.fullname" . }}-dns)
+  export NODE_IP=$(kubectl get nodes --namespace {{ .Release.Namespace }} -o jsonpath="{.items[0].status.addresses[0].address}")
+  echo "DNS Server: $NODE_IP:$NODE_PORT"
+{{- else if contains "LoadBalancer" .Values.service.type }}
+  NOTE: It may take a few minutes for the LoadBalancer IP to be available.
+  You can watch the status by running:
+  
+    kubectl get --namespace {{ .Release.Namespace }} svc -w {{ include "powerdns.fullname" . }}-dns
+    
+  Once the EXTERNAL-IP is available, you can access the DNS service at:
+  
+    export SERVICE_IP=$(kubectl get svc --namespace {{ .Release.Namespace }} {{ include "powerdns.fullname" . }}-dns --template "{{"{{ range (index .status.loadBalancer.ingress 0) }}{{.}}{{ end }}"}}")
+    echo "DNS Server: $SERVICE_IP:{{ .Values.service.dns.port }}"
+{{- else if contains "ClusterIP" .Values.service.type }}
+  DNS Service is available within the cluster at:
+    {{ include "powerdns.fullname" . }}-dns.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.dns.port }}
+{{- end }}
+
+2. API Access:
+{{- if .Values.powerdns.api.enabled }}
+  The PowerDNS API is available at:
+    {{ include "powerdns.fullname" . }}-api.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.api.port }}
+  
+  To get the API key:
+    kubectl get secret --namespace {{ .Release.Namespace }} {{ include "powerdns.secretName" . }} -o jsonpath="{.data.{{ .Values.existingSecret.keys.apiKey }}}" | base64 --decode
+{{- end }}
+
+3. Monitor the deployment:
+  kubectl get pods --namespace {{ .Release.Namespace }} -l "app.kubernetes.io/name={{ include "powerdns.name" . }},app.kubernetes.io/instance={{ .Release.Name }}"
+
+4. View logs:
+  kubectl logs --namespace {{ .Release.Namespace }} -l "app.kubernetes.io/name={{ include "powerdns.name" . }},app.kubernetes.io/instance={{ .Release.Name }}"
+
+{{- if .Values.database.external.enabled }}
+5. Database Configuration:
+  Ensure your PostgreSQL database is accessible and properly configured.
+  The connection details are stored in the secret: {{ include "powerdns.secretName" . }}
+{{- end }}
+
+{{- if not .Values.existingSecret.name }}
+⚠️  SECURITY WARNING:
+  You are using auto-generated secrets. For production deployments, please:
+  1. Create a Kubernetes secret with your credentials
+  2. Set existingSecret.name in your values.yaml
+  3. Upgrade the release
+
+  Example secret creation:
+    kubectl create secret generic powerdns-credentials \
+      --from-literal=api-key=YOUR_SECURE_API_KEY \
+      --from-literal=webserver-password=YOUR_SECURE_PASSWORD \
+      --from-literal=db-host={{ include "powerdns.databaseHost" . }} \
+      --from-literal=db-name={{ include "powerdns.databaseName" . }} \
+      --from-literal=db-user=YOUR_DB_USER \
+      --from-literal=db-password=YOUR_DB_PASSWORD \
+      --namespace {{ .Release.Namespace }}
+{{- end }}
+
+For more information, visit:
+  - PowerDNS Documentation: https://doc.powerdns.com/
+  - Chart Repository: {{ .Chart.Home }}

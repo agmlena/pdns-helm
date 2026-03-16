@@ -1,0 +1,332 @@
+# Default values for PowerDNS
+# This is a YAML-formatted file.
+
+## Global configuration
+global:
+  # Image pull secrets for private registries
+  imagePullSecrets: []
+
+## PowerDNS image configuration
+image:
+  registry: docker.io
+  repository: powerdns/pdns-auth-49
+  tag: "4.9.1"
+  pullPolicy: IfNotPresent
+  # Optionally specify an array of imagePullSecrets
+  # pullSecrets:
+  #   - myRegistryKeySecretName
+
+## Deployment configuration
+replicaCount: 2
+
+## Service Account configuration
+serviceAccount:
+  # Specifies whether a service account should be created
+  create: true
+  # Annotations to add to the service account
+  annotations: {}
+  # The name of the service account to use
+  # If not set and create is true, a name is generated using the fullname template
+  name: ""
+  # Auto mount service account token
+  automountServiceAccountToken: true
+
+## RBAC configuration
+rbac:
+  # Specifies whether RBAC resources should be created
+  create: true
+
+## Pod Security Context
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 953
+  runAsGroup: 953
+  fsGroup: 953
+  seccompProfile:
+    type: RuntimeDefault
+
+## Container Security Context
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 953
+  capabilities:
+    drop:
+      - ALL
+    add:
+      - NET_BIND_SERVICE
+
+## PowerDNS configuration
+powerdns:
+  # API configuration
+  api:
+    enabled: true
+    # API key should be set via existingSecret or auto-generated
+    # key: ""  # DEPRECATED - use existingSecret instead
+    port: 8081
+  
+  # Webserver configuration  
+  webserver:
+    enabled: true
+    address: "0.0.0.0"
+    port: 8081
+    # IP whitelist for webserver access (CIDR notation)
+    allowFrom: "127.0.0.1"
+    password: ""  # Set via existingSecret
+    
+  # Master/Primary configuration
+  master: "yes"
+  
+  # DNS UPDATE support
+  dnsupdate:
+    enabled: false
+  
+  # Backend configuration
+  backend:
+    type: "postgresql"  # Options: postgresql, mysql, sqlite
+    # Database connection details should be provided via existingSecret
+    
+  # SOA defaults
+  soa:
+    defaultTTL: 3600
+    minimumTTL: 3600
+    refreshDefault: 10800
+    retryDefault: 3600
+    expireDefault: 604800
+    name: "ns1.example.com"
+    mail: "hostmaster.example.com"
+  
+  # Additional PowerDNS configuration
+  # Any valid pdns.conf key-value pairs
+  extraConfig: {}
+    # local-address: "0.0.0.0"
+    # local-port: "53"
+    # cache-ttl: "20"
+
+## Existing Secret configuration
+# Use an existing secret for sensitive data instead of creating one
+existingSecret:
+  # Name of existing secret
+  name: ""
+  # Keys in the secret for various credentials
+  keys:
+    apiKey: "api-key"
+    webserverPassword: "webserver-password"
+    dbPassword: "db-password"
+    dbUser: "db-user"
+    dbHost: "db-host"
+    dbName: "db-name"
+
+## Database configuration
+database:
+  # Type: postgresql, mysql, sqlite
+  type: postgresql
+  # If using external database
+  external:
+    enabled: true
+    host: "postgresql.default.svc.cluster.local"
+    port: 5432
+    name: "powerdns"
+    user: "powerdns"
+    # Password should be set via existingSecret
+  
+  # If deploying database as subchart (not recommended for production)
+  deploy:
+    enabled: false
+
+## Service configuration
+service:
+  # Service type
+  type: ClusterIP
+  
+  # DNS service (UDP/TCP 53)
+  dns:
+    enabled: true
+    port: 53
+    targetPort: 53
+    protocol: UDP
+    annotations: {}
+    # For LoadBalancer type
+    # loadBalancerIP: ""
+    # loadBalancerSourceRanges: []
+    
+  # API/Webserver service (TCP 8081)
+  api:
+    enabled: true
+    port: 8081
+    targetPort: 8081
+    protocol: TCP
+    annotations: {}
+    
+  # Session affinity for stateful operations
+  sessionAffinity: None
+  # sessionAffinityConfig: {}
+
+## Ingress configuration
+ingress:
+  enabled: false
+  className: "nginx"
+  annotations: {}
+    # cert-manager.io/cluster-issuer: letsencrypt-prod
+    # nginx.ingress.kubernetes.io/backend-protocol: "HTTP"
+  hosts:
+    - host: powerdns.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+    # - secretName: powerdns-tls
+    #   hosts:
+    #     - powerdns.example.com
+
+## Resource limits and requests
+resources:
+  limits:
+    cpu: 1000m
+    memory: 512Mi
+  requests:
+    cpu: 100m
+    memory: 128Mi
+
+## Liveness probe configuration
+livenessProbe:
+  enabled: true
+  httpGet:
+    path: /api/v1/servers/localhost
+    port: api
+    httpHeaders:
+      - name: X-API-Key
+        value: "" # Will be populated from secret
+  initialDelaySeconds: 30
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
+  successThreshold: 1
+
+## Readiness probe configuration
+readinessProbe:
+  enabled: true
+  httpGet:
+    path: /api/v1/servers/localhost
+    port: api
+    httpHeaders:
+      - name: X-API-Key
+        value: "" # Will be populated from secret
+  initialDelaySeconds: 10
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 3
+  successThreshold: 1
+
+## Startup probe configuration
+startupProbe:
+  enabled: true
+  httpGet:
+    path: /api/v1/servers/localhost
+    port: api
+    httpHeaders:
+      - name: X-API-Key
+        value: "" # Will be populated from secret
+  initialDelaySeconds: 0
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 30
+  successThreshold: 1
+
+## Pod disruption budget
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+  # maxUnavailable: 1
+
+## Horizontal Pod Autoscaler
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 80
+  targetMemoryUtilizationPercentage: 80
+  # behavior: {}
+
+## Pod scheduling
+affinity: {}
+  # podAntiAffinity:
+  #   preferredDuringSchedulingIgnoredDuringExecution:
+  #     - weight: 100
+  #       podAffinityTerm:
+  #         labelSelector:
+  #           matchExpressions:
+  #             - key: app.kubernetes.io/name
+  #               operator: In
+  #               values:
+  #                 - powerdns
+  #         topologyKey: kubernetes.io/hostname
+
+nodeSelector: {}
+
+tolerations: []
+
+## Pod priority
+priorityClassName: ""
+
+## Update strategy
+updateStrategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 1
+    maxUnavailable: 0
+
+## Pod annotations
+podAnnotations: {}
+  # prometheus.io/scrape: "true"
+  # prometheus.io/port: "8081"
+  # prometheus.io/path: "/metrics"
+
+## Pod labels
+podLabels: {}
+
+## Volume configuration for temporary files
+volumes:
+  tmp:
+    emptyDir: {}
+  config:
+    emptyDir: {}
+
+## Network Policy
+networkPolicy:
+  enabled: false
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 53
+        - protocol: UDP
+          port: 53
+  egress:
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 5432
+
+## Service Monitor for Prometheus
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  scrapeTimeout: 10s
+  labels: {}
+  # Additional relabeling
+  relabelings: []
+  metricRelabelings: []
+
+## Metrics configuration
+metrics:
+  enabled: false
+  # Enable PowerDNS metrics endpoint
+  powerdns:
+    enabled: false

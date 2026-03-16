@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "powerdns.fullname" . }}
+  labels:
+    {{- include "powerdns.labels" . | nindent 4 }}
+data:
+  pdns.conf: |
+    # PowerDNS Configuration
+    # Managed by Helm - DO NOT EDIT MANUALLY
+    
+    # API Configuration
+    api={{ .Values.powerdns.api.enabled }}
+    api-key=$PDNS_API_KEY
+    
+    # Webserver Configuration
+    {{- if .Values.powerdns.webserver.enabled }}
+    webserver=yes
+    webserver-address={{ .Values.powerdns.webserver.address }}
+    webserver-port={{ .Values.powerdns.webserver.port }}
+    webserver-allow-from={{ .Values.powerdns.webserver.allowFrom }}
+    {{- end }}
+    
+    # Database Configuration
+    launch={{ .Values.database.type }}
+    
+    # Master/Primary Configuration
+    master={{ .Values.powerdns.master }}
+    
+    # DNS Update
+    dnsupdate={{ .Values.powerdns.dnsupdate.enabled }}
+    
+    # SOA Configuration
+    default-ttl={{ .Values.powerdns.soa.defaultTTL }}
+    soa-minimum-ttl={{ .Values.powerdns.soa.minimumTTL }}
+    soa-refresh-default={{ .Values.powerdns.soa.refreshDefault }}
+    soa-retry-default={{ .Values.powerdns.soa.retryDefault }}
+    soa-expire-default={{ .Values.powerdns.soa.expireDefault }}
+    default-soa-name={{ .Values.powerdns.soa.name }}
+    default-soa-mail={{ .Values.powerdns.soa.mail }}
+    
+    {{- range $key, $value := .Values.powerdns.extraConfig }}
+    {{ $key }}={{ $value }}
+    {{- end }}
